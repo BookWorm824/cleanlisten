@@ -48,6 +48,11 @@ MODEL_URL = ("https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models
 MODEL_MB = 334
 SR = 24000
 BITRATE = "64k"          # one voice, mono: 64k AAC sounds the same as the original
+# AAC with ffmpeg's "fast" coder, as CleanListen's saves (cleanlisten.AAC): newer ffmpeg builds
+# (2026-10-22 here) default to "nmr", which hangs for good on some sound with no error (two of
+# CleanView's saves froze, 2026-11-27), and "twoloop" once looped forever on a mono 24 kHz book
+# (CleanListen, 2026-11-05). "fast" is in every build
+AAC = ["-c:a", "aac", "-aac_coder", "fast"]
 MP3_BITRATE = "96k"      # the one-MP3 audiobook (MP3 needs a little more than AAC for the same sound)
 
 # The English voices worth listening to (Kokoro's own quality grades: Heart and Bella are its
@@ -1107,7 +1112,7 @@ def speak_chapter(jobdir, i, threads=4, report=None):
     dst = chapter_file(jobdir, i)
     tmp = dst.with_name("~" + dst.name)
     proc = subprocess.Popen([tool("ffmpeg"), "-y", "-v", "error", "-f", "s16le", "-ar", str(SR), "-ac", "1",
-                             "-i", "pipe:0", "-c:a", "aac", "-b:a", job.get("bitrate", BITRATE),
+                             "-i", "pipe:0", *AAC, "-b:a", job.get("bitrate", BITRATE),
                              "-f", "mp4", str(tmp)], stdin=subprocess.PIPE, stderr=subprocess.PIPE, **_NOWIN)
 
     def put(x):
@@ -1821,7 +1826,7 @@ def convert_audiobook(paths, out, progress=None, cancel=None):
                 cmd += ["-c:a", "libmp3lame", "-b:a", f"{kbps}k", "-id3v2_version", "3", "-write_xing", "1",
                         "-f", "mp3", str(tmp)]
             else:
-                cmd += ["-c:a", "aac", "-b:a", f"{kbps}k", "-movflags", "+faststart", "-f", "ipod", str(tmp)]
+                cmd += AAC + ["-b:a", f"{kbps}k", "-movflags", "+faststart", "-f", "ipod", str(tmp)]
             return _ffmpeg_progress(cmd, total, lambda d: say(0.05 + 0.93 * d,
                                                               f"Making the {word} file… {int(d * 100)}%"), cancel)
         try:

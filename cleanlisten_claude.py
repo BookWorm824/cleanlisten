@@ -90,6 +90,8 @@ KIND_RULES = {
            "only sexual content is cut.",
     "ref": "Sexual references: cut sentences that talk about sex, describe sexual desire, or are "
            "sexual jokes or innuendo, someone being sexy or aroused, one-night stands, "
+           "sexy dancing (stripping, pole or lap dancing, grinding on someone, twerking; not "
+           "ordinary dancing), "
            "talk of sex drugs: pills for sex or erections (Viagra, Cialis, 'the little blue pill', erectile dysfunction), aphrodisiacs ('Spanish fly', a love potion meant to make someone want sex) and drugging someone to have sex with them, talk of oral "
            "sex or of touching someone's private parts. Cut only the sentences that are sexual "
            "themselves, not the sentences around a joke; plainly mentioning underwear ('can you "
@@ -194,7 +196,7 @@ KIND_RULES = {
     "implied": "Implied nudity: cut sentences where someone is naked but covered or not described: "
                "under the sheets, in a towel, a bare back, skinny-dipping, getting undressed.",
     "immodest": "Immodest clothing: cut sentences describing someone in a swimsuit, underwear or "
-                "revealing clothes, or sexy dancing.",
+                "revealing clothes. Sexy dancing is not this: it is a sexual reference.",
     "smoking": "Smoking: cut sentences where someone smokes or vapes (cigarettes, cigars, a pipe).",
     "drinking": "Drinking: cut sentences where someone drinks alcohol or is drunk.",
     "drugs": "Drug use: cut sentences where someone uses illegal drugs or is high. Medicine taken "

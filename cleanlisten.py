@@ -566,6 +566,7 @@ SEXUAL_WORDS = [
     # the strip club stuff needs cut for all ages if it is checked"); "strip-tease" and
     # "lap-dance" lose the hyphen. Two-word ones are in SEXUAL_PHRASES
     r"stripteas(e|es|er|ers|ing)", r"lapdanc(e|es|er|ers|ing)",
+    r"twerk(s|ed|er|ers|ing)?",      # sexy dancing (the owner, 2026-11-27: "have sexy dancing under sexual reference instead of immodesty", as CleanView 1.18.175)
 ]
 SEXUAL_PHRASES = [
     ("make", "love"), ("making", "love"), ("made", "love"), ("makes", "love"),
@@ -708,6 +709,13 @@ def other_woman_ref(words, i):
 # "Join Manny and Danny in the land of tequila / and grateful señoritas" (Person of Interest S1E3,
 # CleanView 1.18.104): innuendo. norm() drops the accent, so "señoritas" is "seoritas".
 SEXUAL_PHRASES += [("grateful", w) for w in ("senorita", "senoritas", "seorita", "seoritas")]
+
+# The Resident S2E14 (CleanView 1.18.176, words for every app): "(lie back and) think of England"
+# and "VD" / "V.D." (Valentine's Day joked about as the disease). In 159,785 lines of TV CleanView
+# had, they caught only those two jokes. norm() makes "V.D." "vd"; speech heard as letters is
+# "v d". An older book keeps "thinking of England" (homesick: cleanread.OLD_BOOK_LEFT_PHRASES)
+SEXUAL_PHRASES += [(t, "of", "england") for t in ("think", "thinks", "thinking")] + [("v", "d")]
+SEXUAL_WORDS += [r"vd"]
 
 
 # "screw you" / "screw it" as an insult (muted with the mild words). "Screw" on its
@@ -3599,6 +3607,8 @@ AI_NOT_READ = {"ref"}
 
 AI_TYPES = {
     "ref": "a sexual reference, sexual joke or innuendo, or talk about sex, including "
+           "sexy dancing (stripping, pole or lap dancing, grinding on someone, twerking; not "
+           "ordinary dancing), "
            "talk of sex drugs: pills for sex or erections (Viagra, Cialis, 'the little blue pill', erectile dysfunction), aphrodisiacs ('Spanish fly', a love potion meant to make someone want sex) and drugging someone to have sex with them, talk of oral "
            "sex or of touching someone's private parts, bragging about sleeping with women, or "
            "brothel talk; only the sentences that are sexual themselves, not the ones around a joke, "
@@ -3640,8 +3650,9 @@ AI_TYPES = {
               "getting undressed without the body being described is NOT this)",
     "implied": "implied nudity: someone naked but covered or not described: under the sheets, in a "
                "towel, a bare back, skinny-dipping, getting undressed",
+    # clothes only: sexy dancing is a sexual reference (the owner, 2026-11-27: "have sexy dancing under sexual reference instead of immodesty", as CleanView 1.18.175)
     "immodest": "immodest clothing: someone wearing or shown in a swimsuit, underwear or revealing "
-                "clothes, or sexy dancing",
+                "clothes (sexy dancing is not this: it is a sexual reference)",
     "gestures": "a rude or sexual gesture: someone giving the middle finger ('flipped him off', 'gave "
                 "him the finger') or making a crude sexual gesture",
     "religion": None,      # set below from RELIGION_PARTS (religion_def)
@@ -4331,7 +4342,7 @@ GATE_WORDS = {
                     r"bras?", r"panties", r"knickers", r"briefs", r"boxers", r"thong", r"corsets?",
                     r"chemises?", r"petticoats?", r"negligees?", r"nightgowns?", r"nighties?",
                     r"dress(es)?", r"skirts?", r"neckline", r"lowcut", r"revealing", r"tight",
-                    r"shorts", r"cleavage", r"danc(e|ed|es|er|ers|ing)", r"wore", r"wear(s|ing)?",
+                    r"shorts", r"cleavage", r"wore", r"wear(s|ing)?",    # not dancing: a sexual reference now
                     r"outfits?", r"sexy", r"skimpy", r"sheer"),
     "kiss": _gw(r"kiss\w*", r"lips", r"mouth", r"smooch\w*", r"necking", r"makeout"),
     "flirt": _gw(r"flirt\w*", r"wink(s|ed|ing)?", r"teas(e|ed|es|ing)", r"sweettalk\w*",

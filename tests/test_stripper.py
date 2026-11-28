@@ -61,9 +61,11 @@ def test_cleanread_marks_out_the_person_and_leaves_the_paint_stripper(tmp_path):
     hit = [book.paras[m["para"]].text[m["a"]:m["b"]] for m in an["mutes"]]
     assert hit == ["stripper"]
     assert book.paras[an["mutes"][0]["para"]].text.startswith("Her aunt")
-    # the immodest-clothing list reads the context too
-    assert R.IMMODEST(words("Her aunt was a stripper in Reno."))
-    assert R.IMMODEST(words("Dad opened a can of paint stripper.")) == []
+    # a stripper is a sexual reference now, not immodest clothing (the owner, 2026-11-27: "have
+    # sexy dancing under sexual reference instead of immodesty"), and that reads the context too
+    assert R._ref_hit(words("Her aunt was a stripper in Reno."))
+    assert not R._ref_hit(words("Dad opened a can of paint stripper."))
+    assert R.IMMODEST(words("Her aunt was a stripper in Reno.")) == []
     assert R.IMMODEST(words("She wore a bikini."))                          # the rest as before
     out = tmp_path / "clean.txt"
     R.write_clean(book, [], an["mutes"], out)

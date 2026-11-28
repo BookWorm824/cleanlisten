@@ -49,11 +49,12 @@ SECTIONS = [
         ("rude", "Rude words kids copy  (stupid, dumb, idiot, shut up…)", False),
         ("samesexwords", "Words about same-sex relationships  (gay, lesbian…)", True)]),
     ("Sex and nudity", 1, [
-        ("refs", "Sexual references and innuendo", True),
+        # sexy dancing is a sexual reference, immodest is clothes only (the owner, 2026-11-27: "have sexy dancing under sexual reference instead of immodesty", as CleanView 1.18.175)
+        ("refs", "Sexual references and innuendo  (sexy dancing too)", True),
         ("sex", "Sex scenes", True),
         ("nudity", "Nudity  (someone described naked)", False),
         ("implied", "Implied nudity  (under sheets, in towels, bare backs)", False),
-        ("immodest", "Immodest clothing  (swimsuits, underwear, sexy dancing)", False),
+        ("immodest", "Immodest clothing  (swimsuits, underwear)", False),
         ("gestures", "Rude and sexual gestures  (the middle finger, crude motions)", False)]),
     ("Romance and relationships", 1, [
         ("kiss", "Man & woman kissing", "keep"),

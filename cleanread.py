@@ -785,7 +785,9 @@ OLD_BOOK_LEFT = {"boner", "boners",
 OLD_BOOK_LEFT_PHRASES = re.compile(
     r"(?:knocked up|peep ?shows?|french letters?|glory ?holes?|bit of crumpet|intimate relations|love making|"
     r"good lays?|(?:have|has|had|having) \S+ (?:wicked )?way with \S+|pleasur\S* \S+sel(?:f|ves)|"
-    r"(?:go|goes|going|went|gone) to bed with \S+)")
+    r"(?:go|goes|going|went|gone) to bed with \S+|"
+    # homesick in an older book, not the joke (CleanView 1.18.176's "think of England")
+    r"think(?:s|ing)? of england)")
 
 
 def old_left(words, i, j, old_style):
@@ -1707,11 +1709,12 @@ IMPLIED = Matcher(
              "wrapped in a|her|his towel|sheet",
              "under the sheets !with", "bare back|backs|shoulders|chest", "skinny dipping|dip|dipped",
              "nothing on but", "wasn't|weren't|was not wearing anything"])
+# clothes only: strippers, stripteases and pole or lap dancing are sexual words, found with
+# sexual references (_ref_hit, through cleanlisten's sexual words) (the owner, 2026-11-27: "have sexy dancing under sexual reference instead of immodesty", as CleanView 1.18.175)
 _IMMODEST = Matcher(
-    words=[r"bikinis?", r"lingerie", r"thongs?", r"negligees?", r"miniskirts?", r"striptease",
-           r"strippers?"],
+    words=[r"bikinis?", r"lingerie", r"thongs?", r"negligees?", r"miniskirts?"],
     phrases=["in her|his|their underwear|bra|panties|boxers", "low cut dress|top|neckline", "lowcut dress|top|neckline",
-             "pole|lap dance|dancing|dancer", "skimpy|revealing outfit|dress|top|clothes|swimsuit"])
+             "skimpy|revealing outfit|dress|top|clothes|swimsuit"])
 def IMMODEST(words, near=None):
     """Immodest clothing. A paint or wire stripper isn't a person (the owner, 2026-11-13: "read
     the context. like a paint stripper would be ok. but a person stripper isnt")."""

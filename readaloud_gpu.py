@@ -753,7 +753,7 @@ def speak_chapter(voice, ears, jobdir, i, report=None, log=None):
     cmd = [R.tool("ffmpeg"), "-y", "-v", "error", "-f", "s16le", "-ar", str(sr), "-ac", "1", "-i", "pipe:0"]
     if abs(speed - 1.0) > 0.01:
         cmd += ["-af", f"atempo={speed:.3f}"]
-    cmd += ["-c:a", "aac", "-b:a", job.get("bitrate", R.BITRATE), "-f", "mp4", str(tmp)]
+    cmd += R.AAC + ["-b:a", job.get("bitrate", R.BITRATE), "-f", "mp4", str(tmp)]   # the "fast" coder: R.AAC
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE, **_NOWIN)
 
     def put(x):

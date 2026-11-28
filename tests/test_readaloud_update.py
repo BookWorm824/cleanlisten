@@ -40,7 +40,16 @@ def _until(app, cond, sec=5):
 
 def _restart_catcher(win, app, monkeypatch):
     started, gone = [], []
-    monkeypatch.setattr(win.subprocess, "Popen", lambda cmd, **k: started.append((cmd, k.get("env") or {})))
+    real = win.subprocess.Popen
+
+    def popen(cmd, *a, **k):
+        # only the restart through the launcher: the window's own helpers (the graphics-card
+        # check runs nvidia-smi from a thread) still run, and aren't taken for the restart
+        if isinstance(cmd, (list, tuple)) and len(cmd) > 1 and str(cmd[1]).endswith("launcher.pyw"):
+            started.append((cmd, k.get("env") or {}))
+            return None
+        return real(cmd, *a, **k)
+    monkeypatch.setattr(win.subprocess, "Popen", popen)
     app.destroy = lambda: gone.append(True)          # (taken off again before the window goes)
     return started, gone
 
