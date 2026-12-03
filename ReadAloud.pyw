@@ -804,6 +804,14 @@ class App(tk.Tk):
         self.ai_status.pack(side="left")
         self.ai_btn = look.Pill(srow, "Set up / sign in", self._sign_in, kind="secondary", size=9,
                                 pad=(14, 6))
+        # another account on the same PC (the owner, 2026-12-02: her sister has two)
+        self.acct_row = tk.Frame(b.body, bg=CARD)
+        self.acct_row.pack(anchor="w", fill="x", pady=(X(6), 0))
+        self.switch_btn = look.Pill(self.acct_row, "Use a different account", self._other_account,
+                                    kind="secondary", size=9, pad=(14, 6))
+        self.signout_btn = look.Pill(self.acct_row, "Sign out", self._sign_out_account,
+                                     kind="secondary", size=9, pad=(14, 6))
+        self.ai_busy = False
         self.ai_ok = None
         self.cast_var = tk.BooleanVar(value=st.get("cast", False))
         b = look.Card(self.director_more, radius=14, pad=(18, 14))
@@ -1013,16 +1021,80 @@ class App(tk.Tk):
         ai = self._ai()
         self.ai_status.config(text=f"Checking that {AI_NAMES[ai]} is set up…", fg=MUTED)
         self.ai_ok = None
+        self._account_buttons(ai, "checking")
+        if check:
+            threading.Thread(target=self._ai_status_thread, args=(ai,), daemon=True).start()
+
+    def _ai_status_thread(self, ai):
+        who = ""
+        try:
+            import cleanlisten_claude as cc
+            st = cc.status(ai)
+            if st == "ok" and hasattr(cc, "who"):
+                who = cc.who(ai)
+        except Exception:
+            st = "missing"
+        self.q.put(("ai_status", ai, st, who))
+
+    def _account_buttons(self, ai, st):
+        """"Use a different account", and "Sign out" of one signed in inside CleanListen (it's shared
+        with CleanListen and CleanRead), so each person can use their own Claude or ChatGPT account."""
+        if not getattr(self, "switch_btn", None) or not self.switch_btn.winfo_exists():
+            return
+        self.switch_btn.pack_forget()
+        self.signout_btn.pack_forget()
+        try:
+            import cleanlisten_claude as cc
+            if self.ai_busy or not hasattr(cc, "can_switch") or not cc.can_switch(ai) \
+                    or st not in ("ok", "signed_out"):
+                return
+            own = cc.own_account(ai)
+        except Exception:
+            return
+        if st == "ok" or own:
+            self.switch_btn.pack(side="left")
+        if own:
+            self.signout_btn.pack(side="left", padx=self._px(8))
+
+    def _other_account(self):
+        ai = self._ai()
+        name = AI_NAMES[ai]
+        self.ai_busy = True
+        self._account_buttons(ai, "busy")
+        self.ai_status.config(text=f"Sign in to the other {name} account in the window that opened. "
+                                   f"Until then, the one in use stays.", fg=INK)
 
         def go():
+            import time as _t
             try:
                 import cleanlisten_claude as cc
-                st = cc.status(ai)
-            except Exception:
-                st = "missing"
-            self.q.put(("ai_status", ai, st))
-        if check:
-            threading.Thread(target=go, daemon=True).start()
+                folder = cc.start_other_account(ai)
+                for _ in range(300):              # wait up to 10 minutes for the sign-in
+                    _t.sleep(2)
+                    if cc.other_account_ready(folder, ai):
+                        cc.keep_account(folder, ai)
+                        break
+            except Exception as ex:
+                self.ai_busy = False
+                self.q.put(("ai_status", ai, f"error:Couldn't sign in to another {name} account: " + str(ex)[:160]))
+                return
+            self.ai_busy = False
+            self._ai_status_thread(ai)
+        threading.Thread(target=go, daemon=True).start()
+
+    def _sign_out_account(self):
+        ai = self._ai()
+        name = AI_NAMES[ai]
+        if not messagebox.askyesno("Sign out", f"Sign this account out of {name} in ReadAloud?\n\n"
+                                   f"ReadAloud, CleanListen and CleanRead go back to the {name} account "
+                                   f"this computer was signed in with, if there is one."):
+            return
+        try:
+            import cleanlisten_claude as cc
+            cc.sign_out(ai)
+        except Exception:
+            pass
+        self._director_changed(check=True)
 
     def _sign_in(self):
         ai = self._ai()
@@ -1661,13 +1733,16 @@ class App(tk.Tk):
             if not (getattr(self, "ai_status", None) and self.ai_status.winfo_exists()):
                 return
             ai, st = msg[1], msg[2]
+            who = msg[3] if len(msg) > 3 else ""
             if ai != self._ai():
                 return
             name = AI_NAMES[ai]
             self.ai_btn.pack_forget()
+            self._account_buttons(ai, st)
             if st == "ok":
                 self.ai_ok = True
-                self.ai_status.config(text=f"✓ {name} is ready.", fg=ACCENT_DK)
+                self.ai_status.config(text=f"✓ {name} is ready" + (f", signed in as {who}." if who else "."),
+                                      fg=ACCENT_DK)
             elif st == "signing_in":
                 self.ai_ok = None
                 self.ai_status.config(text=f"Sign in to {name} in the window that opened, then come back here.",

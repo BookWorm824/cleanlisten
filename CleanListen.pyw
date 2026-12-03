@@ -804,6 +804,13 @@ class App(tk.Tk):
         self.claude_lbl.pack(side="left")
         self.claude_btn = ttk.Button(crow, text="Set up / sign in", style="Plain.TButton",
                                      command=self.claude_setup)
+        # another account on the same PC (the owner, 2026-12-02: her sister has two)
+        arow = tk.Frame(self.claude_more, bg=CARD)
+        arow.pack(anchor="w", padx=(X(54), 0), pady=(X(4), 0), fill="x")
+        self.switch_btn = ttk.Button(arow, text="Use a different account", style="Plain.TButton",
+                                     command=self.use_other_account)
+        self.signout_btn = ttk.Button(arow, text="Sign out", style="Plain.TButton",
+                                      command=self.sign_out_account)
         self.model_row = self._model_picker(prow, bg=CARD)
         self._provider_changed(first=True)
         self.claude_var.trace_add("write", lambda *_: self._show_claude_more())
@@ -1655,6 +1662,7 @@ class App(tk.Tk):
                 self.model_row.pack_forget()
         self.claude_lbl.config(text="Checking\u2026", fg=MUTED)
         self.claude_btn.pack_forget()
+        self._account_buttons("checking")
         threading.Thread(target=self._claude_status_thread, daemon=True).start()
 
     def _show_claude_more(self):
@@ -1663,11 +1671,14 @@ class App(tk.Tk):
         else:
             self.claude_more.pack_forget()
 
-    def _claude_status_thread(self):
+    def _claude_status_thread(self, prov=None):
         cc = self._cc()
-        prov = cc.PROVIDER if cc else "claude"
+        prov = prov or (cc.PROVIDER if cc else "claude")
         st = cc.status(prov) if cc else "broken"
-        self.q.put(("claude_status", st, prov))
+        who = ""
+        if st == "ok" and cc and hasattr(cc, "who"):
+            who = cc.who(prov)
+        self.q.put(("claude_status", st, prov, who))
 
     def share_learned(self):
         try:
@@ -1678,7 +1689,7 @@ class App(tk.Tk):
             return
         self._send_or_save(path, "learned")
 
-    def _show_claude_status(self, st, prov=None):
+    def _show_claude_status(self, st, prov=None, who=""):
         cc = self._cc()
         if cc and prov and prov != cc.PROVIDER:
             return      # an answer about the other one; a newer check is on its way
@@ -1688,7 +1699,8 @@ class App(tk.Tk):
         N = self._provider()
         prog = {"ChatGPT": "Codex (for ChatGPT)",
                 "Gemini": "Antigravity CLI (for Gemini)"}.get(N, "Claude Code")
-        text = {"ok": f"\u2713 {N} is ready", "signed_out": f"{N} isn't signed in yet",
+        text = {"ok": f"\u2713 {N} is ready" + (f", signed in as {who}" if who else ""),
+                "signed_out": f"{N} isn't signed in yet",
                 "missing": f"{prog} isn't set up yet (one time, about a minute)",
                 "broken": f"{N} files are missing \u2014 reopen CleanListen to update"}.get(st, st)
         self.claude_lbl.config(text=text, fg=ACCENT_DK if st == "ok" else AMBER)
@@ -1696,6 +1708,64 @@ class App(tk.Tk):
             self.claude_btn.pack(side="left", padx=(10, 0))
         else:
             self.claude_btn.pack_forget()
+        self._account_buttons(st)
+
+    def _account_buttons(self, st):
+        """"Use a different account", and "Sign out" of one signed in inside CleanListen, so each
+        person can use their own Claude or ChatGPT account on the same PC (as CleanView)."""
+        if not getattr(self, "switch_btn", None) or not self.switch_btn.winfo_exists():
+            return
+        self.switch_btn.pack_forget()
+        self.signout_btn.pack_forget()
+        cc = self._cc()
+        if not cc or not hasattr(cc, "can_switch") or not cc.can_switch() or st not in ("ok", "signed_out"):
+            return
+        own = cc.own_account()
+        if st == "ok" or own:
+            self.switch_btn.config(state="normal")
+            self.switch_btn.pack(side="left")
+        if own:
+            self.signout_btn.config(state="normal")
+            self.signout_btn.pack(side="left", padx=(8, 0))
+
+    def use_other_account(self):
+        cc = self._cc()
+        if not cc:
+            return
+        N, prov = cc.name(), cc.PROVIDER
+        self.switch_btn.config(state="disabled")
+        self.signout_btn.config(state="disabled")
+        self.claude_lbl.config(text=f"Sign in to the other {N} account in the window that opened. "
+                                    f"Until then, the one in use stays.", fg=INK)
+
+        def work():
+            import time as _t
+            try:
+                folder = cc.start_other_account(prov)
+                for _ in range(300):              # wait up to 10 minutes for the sign-in
+                    _t.sleep(2)
+                    if cc.other_account_ready(folder, prov):
+                        cc.keep_account(folder, prov)
+                        break
+            except Exception as ex:
+                self.q.put(("claude_status", f"Couldn't sign in to another {N} account: " + str(ex)[:120], prov))
+                return
+            self._claude_status_thread(prov)
+        threading.Thread(target=work, daemon=True).start()
+
+    def sign_out_account(self):
+        cc = self._cc()
+        if not cc:
+            return
+        N, prov = cc.name(), cc.PROVIDER
+        if not messagebox.askyesno("Sign out", f"Sign this account out of {N} in CleanListen?\n\n"
+                                   f"CleanListen, CleanRead and ReadAloud go back to the {N} account "
+                                   f"this computer was signed in with, if there is one."):
+            return
+        cc.sign_out(prov)
+        self.claude_lbl.config(text="Checking\u2026", fg=MUTED)
+        self._account_buttons("checking")
+        threading.Thread(target=self._claude_status_thread, args=(prov,), daemon=True).start()
 
     def claude_setup(self):
         cc = self._cc()
@@ -1719,7 +1789,7 @@ class App(tk.Tk):
                 st = cc.status(prov)
                 if st == "ok":
                     break
-            self.q.put(("claude_status", st, prov))
+            self._claude_status_thread(prov)
         threading.Thread(target=work, daemon=True).start()
 
     def _model_picker(self, parent, bg):

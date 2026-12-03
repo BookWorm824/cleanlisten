@@ -23,6 +23,7 @@ import time
 from pathlib import Path
 
 import cleanlisten as E
+import cleanlisten_accounts as accounts
 
 APP_DATA = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share") / "CleanListen"
 WORK = APP_DATA / "claude"
@@ -328,10 +329,11 @@ def _helper(provider):
                           f"can update.") from ex
 
 
-def _env():
+def _env(folder=None):
+    """folder: a sign-in folder of CleanListen's own (cleanlisten_accounts); else the one in use."""
     env = dict(os.environ)
     env.pop("ANTHROPIC_API_KEY", None)   # always the Claude plan, never a paid API key
-    return env
+    return accounts.env("claude", env, folder)
 
 
 # ---------------------------------------------------------------------------
@@ -384,39 +386,58 @@ def status(provider=None):
         except ClaudeError:
             return "missing"
         return "ok" if st == "ready" else st
+    if not find_claude():
+        return "missing"
+    return "ok" if _signed_in() else "signed_out"
+
+
+def _auth(folder=None):
+    """Claude Code's "auth status": None if it couldn't be asked or says no one is signed in."""
     exe = find_claude()
     if not exe:
-        return "missing"
+        return None
     try:
         r = subprocess.run([exe, "auth", "status"], capture_output=True, text=True, timeout=60,
-                           creationflags=NO_WINDOW, env=_env())
+                           creationflags=NO_WINDOW, env=_env(folder))
     except Exception:
-        return "signed_out"
+        return None
     if r.returncode != 0:
-        return "signed_out"
+        return None
     try:
-        if json.loads(r.stdout).get("authMethod") in (None, "none"):
-            return "signed_out"
+        d = json.loads(r.stdout)
     except Exception:
-        pass
-    return "ok"
+        return {}
+    return None if d.get("authMethod") in (None, "none") else d
 
 
-def open_sign_in(provider=None):
-    """Opens a small window that runs Claude's (or ChatGPT's, Gemini's) own sign-in in the browser."""
+def _signed_in(folder=None):
+    return _auth(folder) is not None
+
+
+def open_sign_in(provider=None, folder=None):
+    """Opens a small window that runs Claude's (or ChatGPT's, Gemini's) own sign-in in the browser.
+    folder: sign in to another account, in a folder of CleanListen's own (cleanlisten_accounts)."""
     prov = provider or PROVIDER
     if prov in HELPERS:
         h, err = _helper(prov)
         if not h.find():
             install(provider=prov)
         try:
-            return h.open_sign_in()
+            return h.open_sign_in(folder) if folder else h.open_sign_in()
         except err as ex:
             raise ClaudeError(str(ex))
     exe = find_claude() or install(provider="claude")
     WORK.mkdir(parents=True, exist_ok=True)
     if os.name != "nt":
-        subprocess.Popen([exe, "auth", "login"], env=_env())
+        subprocess.Popen([exe, "auth", "login"], env=_env(folder))
+        return
+    if folder:
+        accounts.sign_in_window(
+            "claude", "Sign in to Claude",
+            ["A browser window will open. Sign in with the Claude account you want CleanListen to use.",
+             "If you're already signed in there, sign out first, or use a private window.",
+             "When it says you're signed in, close this window and go back to CleanListen."],
+            [exe, "auth", "login"], _env(folder))
         return
     bat = WORK / "sign_in.cmd"
     bat.write_text("@echo off\r\ntitle Sign in to Claude\r\n"
@@ -425,6 +446,59 @@ def open_sign_in(provider=None):
                    f'"{exe}" auth login\r\necho.\r\n'
                    "echo All set - you can close this window.\r\npause\r\n", encoding="utf-8")
     subprocess.Popen(["cmd", "/c", str(bat)], creationflags=subprocess.CREATE_NEW_CONSOLE, env=_env())
+
+
+# ---------------------------------------------------------------------------
+# Someone's own account on the same PC (cleanlisten_accounts): Claude and ChatGPT
+# ---------------------------------------------------------------------------
+def can_switch(provider=None):
+    return (provider or PROVIDER) in accounts.HOME_VAR
+
+
+def who(provider=None):
+    """The email of the account in use ("" if it can't tell)."""
+    p = provider or PROVIDER
+    if not can_switch(p):
+        return ""
+    try:
+        if p in HELPERS:
+            return _helper(p)[0].account_name() or ""
+        return (_auth() or {}).get("email") or ""
+    except Exception:
+        return ""
+
+
+def own_account(provider=None):
+    """True when CleanListen uses an account signed in inside CleanListen, not the PC's."""
+    return accounts.home(provider or PROVIDER) is not None
+
+
+def start_other_account(provider=None):
+    """Open the sign-in for another account; returns its folder, for other_account_ready() and
+    keep_account(). Nothing changes until keep_account()."""
+    p = provider or PROVIDER
+    if not can_switch(p):
+        raise ClaudeError(f"{name(p)} can't use a different account in CleanListen yet.")
+    folder = accounts.new_folder(p)
+    open_sign_in(p, folder)
+    return folder
+
+
+def other_account_ready(folder, provider=None):
+    p = provider or PROVIDER
+    try:
+        return _helper(p)[0].signed_in(folder) if p in HELPERS else _signed_in(folder)
+    except Exception:
+        return False
+
+
+def keep_account(folder, provider=None):
+    accounts.keep(provider or PROVIDER, folder)
+
+
+def sign_out(provider=None):
+    """Sign out of the account signed in inside CleanListen (back to the PC's own)."""
+    accounts.forget(provider or PROVIDER)
 
 
 def _friendly(text):
