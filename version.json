@@ -1,5 +1,5 @@
 {
- "version": "1.17.113",
+ "version": "1.17.114",
  "files": [
   "cleanlisten.py",
   "CleanListen.pyw",
@@ -70,7 +70,7 @@
   "cleanlisten_accounts.py": "7518fe557843a1c3d03ae559521885ef79e672c8a8afb06450f224d2d22267d2",
   "cleanlisten_gemini.py": "669d470cbd36cd089297d1416cb3cb4b6273abe08dda6a6c132b1e0be88bb322",
   "cleanlisten_learn.py": "678d41f7cc2a0e6b228d5a72e80bdbc8cef625f5ecb410e8133a1acc3e203173",
-  "launcher.pyw": "9452f060633691bd6d728d3f4b9a902c5ffb442487910165674d4c361343fdee",
+  "launcher.pyw": "c16917ce1a9dbff70aab1f07c3bf5ef116f3c2ba3892ae67bd358f98b0ea681f",
   "icon.ico": "7c435e53e1f7cd42e43dd664479ab158249750690fcd7e5f455af50633d9df02",
   "cleanview_ai.py": "ecaefc9d222996363744a03de709f923aaef0f17f4d3e190fa473512b3befaa1",
   "CleanView.pyw": "f65ef6d2df533d04828b603120a268a9a338d1d3c9e1ed4bcb7714f899f402c3",

@@ -811,7 +811,15 @@ def splash(child, arg="", most=SPLASH_MOST, begin=None):
     begin: starts the program once the box is up and returns it (as start_app), so a quick update
     isn't over before the box shows (1.17.94; the owner, 2026-11-20: "when i opened the window and
     it was update it didnt have the little window that said it was updating", "with the update
-    counter"); None from it closes the box."""
+    counter"); None from it closes the box.
+    The owner, 2026-12-05: "when opening a program, i want the small window that comes up to come to the
+    front of the desktop. and if there is an update i want it to say updating x of x ... now when you
+    click and the program has an update, it can wait a while for the little screen and look stuck". So
+    the box stays in front of everything until the program's window is up, `begin` runs beside it (making
+    or changing the program's .exe, and Windows looking it over, can take a while, and the box kept still
+    meanwhile), and an update shows "File 5 of 21" with a bar that fills."""
+    import re
+    import threading
     import tkinter as tk
     from tkinter import ttk
     name = app_name(arg)
@@ -823,12 +831,15 @@ def splash(child, arg="", most=SPLASH_MOST, begin=None):
         pass
     root.configure(bg="#FFFFFF")
     root.resizable(False, False)
-    title = tk.StringVar(value=f"Opening {name}…")
+    title = tk.StringVar(value=f"Opening {name}\u2026")
     tk.Label(root, textvariable=title, bg="#FFFFFF", fg="#23211F",
              font=("Segoe UI", 14, "bold")).pack(padx=40, pady=(22, 4))
     said = tk.StringVar(value="This can take a few seconds.")
-    tk.Label(root, textvariable=said, bg="#FFFFFF", fg="#5C5852",
-             font=("Segoe UI", 10)).pack(padx=40)
+    tk.Label(root, textvariable=said, bg="#FFFFFF", fg="#5C5852", font=("Segoe UI", 10),
+             wraplength=320).pack(padx=40)
+    count = tk.StringVar(value="")         # "File 5 of 21", while an update is fetched
+    tk.Label(root, textvariable=count, bg="#FFFFFF", fg="#23211F",
+             font=("Segoe UI", 12, "bold")).pack(padx=40, pady=(8, 0))
     wait = tk.StringVar(value="")
     tk.Label(root, textvariable=wait, bg="#FFFFFF", fg="#2F6F62",
              font=("Segoe UI", 10, "bold"), wraplength=320).pack(padx=40, pady=(6, 0))
@@ -839,27 +850,60 @@ def splash(child, arg="", most=SPLASH_MOST, begin=None):
     w, h = root.winfo_reqwidth(), root.winfo_reqheight()
     root.geometry(f"+{(root.winfo_screenwidth() - w) // 2}+"
                   f"{(root.winfo_screenheight() - h) // 2 - 40}")
-    try:                       # in front, where it can be seen
-        root.lift()
-        root.attributes("-topmost", True)
-        root.after(1500, lambda: root.attributes("-topmost", False))
-    except tk.TclError:
-        pass
-    if begin is not None:
-        root.update()
-        child = begin()
-        if child is None:      # couldn't start it apart: it's run in this process instead
-            root.destroy()
+    state = {"child": child, "started": time.time(), "counting": False}
+
+    def to_front():
+        """In front of everything, and kept there until the program's own window is up."""
+        try:
+            root.attributes("-topmost", True)
+            root.lift()
+            root.focus_force()
+        except tk.TclError:
             return
-    start = time.time()
-    try:                       # the program's window may come to the front itself
-        import ctypes
-        for p in family(child.pid):
-            ctypes.WinDLL("user32").AllowSetForegroundWindow(p)
-    except Exception:
-        pass
+        if os.name == "nt":
+            try:
+                import ctypes
+                ctypes.WinDLL("user32").SetForegroundWindow(int(root.wm_frame(), 16))
+            except Exception:
+                pass
+    to_front()
+    root.update()
+    if begin is not None:          # started beside the box, which keeps moving meanwhile
+        import gc
+        gc.collect()               # any old window parts are tidied here: never from the other thread
+        state["child"] = None
+        state["begun"] = []
+        state["thread"] = threading.Thread(target=lambda: state["begun"].append(begin()), daemon=True,
+                                           name="start the program")
+        state["thread"].start()
+
+    def shown(child):
+        try:                       # the program's window may come to the front itself
+            import ctypes
+            for pid in family(child.pid):
+                ctypes.WinDLL("user32").AllowSetForegroundWindow(pid)
+        except Exception:
+            pass
 
     def check():
+        if not root.winfo_exists():
+            return
+        if state["child"] is None:
+            if not state.get("begun"):
+                if time.time() - state["started"] > most:     # never there for good
+                    bar.stop()
+                    root.destroy()
+                    return
+                root.after(100, check)      # still being started
+                return
+            state["child"] = state["begun"][0]
+            if state["child"] is None:      # couldn't start it apart: it's run in this process instead
+                bar.stop()
+                root.destroy()
+                return
+            state["started"] = time.time()
+            shown(state["child"])
+        child = state["child"]
         wins = windows_of(child.pid)
         if wins:                # its window is up: hand it the front, then go
             try:
@@ -873,17 +917,34 @@ def splash(child, arg="", most=SPLASH_MOST, begin=None):
             text = ""
         updating = text.startswith(UPDATING)
         if child.poll() is not None or wins or \
-                time.time() - start > (UPDATING_MOST if updating else most):
+                time.time() - state["started"] > (UPDATING_MOST if updating else most):
             bar.stop()
             root.destroy()
             return
-        if text and text != said.get():
-            said.set(text)
-            title.set(f"{UPDATING} {name}…" if updating else f"Opening {name}…")
+        if text and text != state.get("note"):
+            state["note"] = text
+            got = re.search(r"\((\d+) of (\d+)\)\s*$", text) if updating else None
+            said.set(re.sub(r"\s*\(\d+ of \d+\)\s*$", "", text) if got else text)
+            title.set(f"{UPDATING} {name}\u2026" if updating else f"Opening {name}\u2026")
             wait.set(f"Please wait: {name} opens by itself when it's done." if updating else "")
+            if got:             # a bar that fills, file by file
+                n, many = int(got.group(1)), max(1, int(got.group(2)))
+                count.set(f"File {min(n + 1, many) if n < many else many} of {many}")
+                if not state["counting"]:
+                    bar.stop()
+                    bar.config(mode="determinate", maximum=many)
+                    state["counting"] = True
+                bar.config(value=n)
+            elif state["counting"]:     # done fetching: opening now
+                count.set("")
+                bar.config(mode="indeterminate", value=0)
+                bar.start(12)
+                state["counting"] = False
         root.after(200, check)
-    root.after(200, check)
+    root.after(100, check)
     root.mainloop()
+    if state.get("thread") is not None:     # it's started (or not) before this says so: never twice
+        state["thread"].join()
 
 
 def run_app(arg=""):
