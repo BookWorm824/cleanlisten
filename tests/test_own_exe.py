@@ -7,6 +7,7 @@ import importlib.util
 import os
 import shutil
 import sys
+import time
 from pathlib import Path
 from unittest import mock
 
@@ -148,3 +149,58 @@ def test_cleanlistens_update_button_restarts_through_the_launcher():
     src = (ROOT / "CleanListen.pyw").read_text(encoding="utf8")
     assert 'subprocess.Popen([sys.executable, str(HERE / "launcher.pyw")]' in src
     assert 'CLEANLISTEN_UPDATE_DONE="1"' in src
+
+
+# Another antivirus in charge (the owner, 2026-12-08: "skip the exe", "for all programs"; AVG
+# held CleanView's own .exe in its sandbox). Then the apps run under Python's own pythonw.exe.
+@pytest.mark.skipif(os.name != "nt", reason="Windows only")
+def test_no_own_exe_when_another_antivirus_is_in_charge(lm, monkeypatch):
+    monkeypatch.setenv("CLEANLISTEN_ANTIVIRUS", "AVG Antivirus")
+    with mock.patch.object(lm, "_smart_app_control_off", return_value=True), \
+            mock.patch.object(lm, "make_own_exe") as make, \
+            mock.patch.object(lm.sys, "executable", r"C:\venv\Scripts\pythonw.exe"), \
+            mock.patch("subprocess.Popen") as popen:
+        assert not lm.as_own_exe("read")
+        lm.start_app("read")
+        make.assert_not_called()
+        assert popen.call_args[0][0][0] == r"C:\venv\Scripts\pythonw.exe"
+    monkeypatch.setenv("CLEANLISTEN_ANTIVIRUS", "")
+    with mock.patch.object(lm, "_smart_app_control_off", return_value=True):
+        assert lm._own_exe_ok()
+
+
+def _av(lm, tmp_path, monkeypatch, out):
+    monkeypatch.delenv("CLEANLISTEN_ANTIVIRUS", raising=False)
+    done = mock.Mock(stdout=out)
+    with mock.patch("subprocess.run", return_value=done) as run:
+        names = lm.other_antivirus(tmp_path / "antivirus.txt")
+    return names, run
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows only")
+def test_an_old_trial_doesnt_count_while_defender_is_on(lm, tmp_path, monkeypatch):
+    names, _ = _av(lm, tmp_path, monkeypatch, "defender=yes\nMcAfee VirusScan\n")
+    assert names == []
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows only")
+def test_another_antivirus_is_found_and_kept_two_days(lm, tmp_path, monkeypatch):
+    names, _ = _av(lm, tmp_path, monkeypatch, "defender=no\nAVG Antivirus\n")
+    assert names == ["AVG Antivirus"]
+    with mock.patch("subprocess.run") as run:          # kept: not asked again
+        assert lm.other_antivirus(tmp_path / "antivirus.txt") == ["AVG Antivirus"]
+        run.assert_not_called()
+    old = time.time() - 3 * 86400
+    os.utime(tmp_path / "antivirus.txt", (old, old))
+    names, run = _av(lm, tmp_path, monkeypatch, "defender=yes\n")
+    run.assert_called_once()
+    assert names == []
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows only")
+def test_a_check_that_cant_tell_changes_nothing(lm, tmp_path, monkeypatch):
+    assert _av(lm, tmp_path, monkeypatch, "")[0] == []
+    monkeypatch.delenv("CLEANLISTEN_ANTIVIRUS", raising=False)
+    with mock.patch("subprocess.run", side_effect=OSError("no powershell")):
+        assert lm.other_antivirus(tmp_path / "antivirus.txt") == []
+    assert not (tmp_path / "antivirus.txt").exists()

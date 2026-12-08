@@ -17,6 +17,7 @@ os.environ["LOCALAPPDATA"] = _APPDATA
 # The real inbox address is built in: point sending at a closed port so no test can ever
 # send to it (tests that need an inbox set their own).
 os.environ["CLEANLISTEN_INBOX"] = "http://127.0.0.1:9/exec"
+os.environ.setdefault("CLEANLISTEN_ANTIVIRUS", "")   # no real antivirus check in tests (launcher.other_antivirus)
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))

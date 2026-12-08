@@ -40,7 +40,8 @@ def _ver(s):
 # through venv\pyvenv.cfg one folder up, like Scripts\pythonw.exe does. (Not in Scripts:
 # sherpa-onnx put an onnxruntime.dll there, which an .exe in that folder would load first.)
 # The changed .exe has no signature, so Smart App Control would block it: it's only made while
-# that's off, and only used once a test run of it has worked (never tried again once it failed).
+# that's off and no other antivirus is in charge (other_antivirus), and only used once a test
+# run of it has worked (never tried again once it failed).
 OWN = {"": ("CleanListen", "icon.ico"), "read": ("CleanRead", "cleanread.ico"),
        "aloud": ("ReadAloud", "readaloud.ico")}
 APPS = {"view": ("CleanView", "CleanView.pyw"), "read": ("CleanRead", "CleanRead.pyw"),
@@ -58,6 +59,64 @@ def _smart_app_control_off():
         return True        # Windows without Smart App Control
     except OSError:
         return False
+
+
+# Another antivirus (the owner, 2026-12-08, in CleanView Save: AVG put its .exe "in the sandbox"
+# and checked it for about 10 seconds; "skip the exe", "for all programs"). The changed .exe has
+# no signature and is new on every PC, so such programs hold it back to check it. Where one is
+# in charge, the apps run under Python's own signed pythonw.exe instead (Task Manager says
+# "Python" there). Only one that's switched on counts: Windows also lists old trials (an old
+# McAfee) while its own protection is on. Same check as CleanView Save's launcher.
+AV_CHECK = r"""
+$o = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct -ErrorAction SilentlyContinue |
+       ForEach-Object { $_.displayName } | Where-Object { $_ -and $_ -notmatch 'Defender' })
+$on = 'no'
+try { $m = Get-MpComputerStatus -ErrorAction Stop
+      if ($m.AMRunningMode -eq 'Normal' -and $m.RealTimeProtectionEnabled) { $on = 'yes' } } catch {}
+"defender=$on"
+$o
+"""
+AV_DAYS = 2           # how long one check is kept
+
+
+def other_antivirus(cache=None):
+    """The names of another antivirus that is in charge (AVG, Norton...), or [] when it's
+    Windows' own or the check can't tell. Kept AV_DAYS in antivirus.txt."""
+    import subprocess
+    import time
+    if os.name != "nt":
+        return []
+    test = os.environ.get("CLEANLISTEN_ANTIVIRUS")
+    if test is not None:                   # tests: "" for none, else a name
+        return [test] if test else []
+    cache = Path(cache or Path(os.environ.get("LOCALAPPDATA") or Path.home())
+                 / "CleanListen" / "antivirus.txt")
+    try:
+        if time.time() - cache.stat().st_mtime < AV_DAYS * 86400:
+            return [n for n in cache.read_text(encoding="utf8").splitlines()[1:] if n]
+    except OSError:
+        pass
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", AV_CHECK],
+                           capture_output=True, text=True, timeout=20, creationflags=0x08000000,
+                           stdin=subprocess.DEVNULL)
+        lines = [ln.strip() for ln in r.stdout.splitlines() if ln.strip()]
+        if not lines or not lines[0].startswith("defender="):
+            return []
+        names = [] if lines[0] == "defender=yes" else lines[1:]
+    except Exception:
+        return []
+    try:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_text("\n".join(["checked"] + names) + "\n", encoding="utf8")
+    except OSError:
+        pass
+    return names
+
+
+def _own_exe_ok():
+    """Whether the apps' own .exe may be made and used here."""
+    return _smart_app_control_off() and not other_antivirus()
 
 
 def _unsign(path):
@@ -289,7 +348,7 @@ def as_own_exe(arg=""):
     if arg not in OWN or os.name != "nt":
         return False
     name, icon = OWN[arg]
-    if Path(sys.executable).name.lower() == (name + ".exe").lower() or not _smart_app_control_off():
+    if Path(sys.executable).name.lower() == (name + ".exe").lower() or not _own_exe_ok():
         return False
     exe = make_own_exe(name, HERE / icon)
     if not exe:
@@ -718,7 +777,7 @@ def start_app(arg=""):
     try:
         name, icon = OWN.get(arg, OWN[""])
         if (os.name == "nt" and Path(sys.executable).name.lower() != (name + ".exe").lower()
-                and _smart_app_control_off()):
+                and _own_exe_ok()):
             exe = make_own_exe(name, HERE / icon)
     except Exception:          # never block the app over its name
         exe = None
