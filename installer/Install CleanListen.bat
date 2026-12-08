@@ -1,5 +1,13 @@
 @echo off
-title CleanListen setup
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1"
+rem Opens CleanListen's setup window; this black window closes by itself.
+rem conhost: Windows Terminal ignores -WindowStyle Hidden, the old console host doesn't.
+if not exist "%~dp0install.ps1" goto notready
+start "" "%SystemRoot%\System32\conhost.exe" powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0install.ps1"
+exit /b
+:notready
+echo.
+echo  The setup files aren't all here.
+echo  Right-click the zip, choose "Extract All", then open the extracted folder
+echo  and double-click "Install CleanListen.bat" there.
 echo.
 pause
